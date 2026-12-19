@@ -11,6 +11,16 @@ edits. Deterministic CLI commands perform local builds and remote dispatch.
 This deliberately narrows the proposed SDK build-role tool boundary in v1:
 model-generated plans cannot directly execute or modify the workspace.
 
+GitHub's native Copilot review REST API is integrated into an automatic
+post-build review-request job. After a successful build, it selects the open PR
+matching the built revision (or validates an explicit PR override). It reports
+no matching PR as not applicable and rejects ambiguous or stale PRs.
+That job does not check out or execute PR code, uses a separately protected
+eligible-user credential, and reports
+request acceptance separately from completed review. An initial request with
+RabindraH164 was denied with ACTOR_INELIGIBLE; the automatic rule alone does
+not overcome account entitlement or organization policy.
+
 ## 1. Goal and inspected starting point
 
 Create a local agent that helps develop a project, builds it, reviews its
@@ -70,6 +80,7 @@ flowchart TB
     GitHub --> Repo
     Repo --> CI
     Repo -->|"Configured automatic review rule"| CCR
+    CI -->|"Successful build: request review for matching open PR"| CCR
     CI --> Evidence
     CCR --> Evidence
     GitHub -->|"Collect workflow and PR results"| Evidence
@@ -163,7 +174,8 @@ workflow. Recommended v1 integration:
    with author, source and commit association preserved.
 
 Do not assume a normal `GITHUB_TOKEN` authenticates Copilot SDK inference or
-that an arbitrary workflow step can invoke native Copilot review. Validate
+is eligible to request native review. Use the documented native review REST
+endpoint with an approved eligible credential for the post-build job. Validate
 organization policy, plan, review availability and permissions first.
 
 If "review from the pipeline" specifically means an AI reviewer executing
@@ -261,3 +273,4 @@ traceable evidence. No test/review availability is inferred from a green build.
   release during implementation rather than copying older SDK assumptions.
 - [GitHub: configuring automatic Copilot code review](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review).
   Ruleset and organization capabilities must be checked for the destination.
+- [GitHub: native Copilot review REST API](https://docs.github.com/en/rest/pulls/copilot-code-review).
