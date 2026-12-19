@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+.agent-runs/
+TestResults/
+*.binlog
+.env
+.env.*
+*.user
+*.suo
