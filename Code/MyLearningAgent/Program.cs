@@ -8,6 +8,7 @@ internal static class Program
           plan "<task>" --approve-ai
           review <base-ref> --approve-ai
           pipeline run <branch> --approve-remote
+          pipeline review <branch> <pr-number> --approve-remote
           pipeline status <run-id> <expected-sha>
         AI commands send bounded target source/diff to your approved Copilot provider.
         Set MYLEARNINGAGENT_MODEL before AI commands. GitHub login is separate from Copilot entitlement.
@@ -66,6 +67,8 @@ internal static class Program
                 return await ReviewAsync(root, runner, baseRef, cancellationToken);
             case ["pipeline", "run", var branch, "--approve-remote"]:
                 return await new GitHubPipeline(runner).RunAsync(branch, cancellationToken);
+            case ["pipeline", "review", var branch, var pullNumber, "--approve-remote"]:
+                return await new GitHubPipeline(runner).ReviewAsync(branch, pullNumber, cancellationToken);
             case ["pipeline", "status", var runId, var expectedSha]:
                 return await new GitHubPipeline(runner).StatusAsync(runId, expectedSha, cancellationToken);
             default:

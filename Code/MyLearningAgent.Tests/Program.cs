@@ -69,6 +69,11 @@ await CheckAsync("Invalid expected SHA never reaches GitHub", async () =>
     await ExpectAsync<ArgumentException>(() => new GitHubPipeline(new ProcessRunner(Directory.GetCurrentDirectory()))
         .StatusAsync("1", "not-a-sha", CancellationToken.None));
 });
+await CheckAsync("Invalid review PR never reaches GitHub", async () =>
+{
+    await ExpectAsync<ArgumentException>(() => new GitHubPipeline(new ProcessRunner(Directory.GetCurrentDirectory()))
+        .ReviewAsync("main", "../1", CancellationToken.None));
+});
 await CheckAsync("Missing model fails before AI access", async () =>
 {
     var original = Environment.GetEnvironmentVariable("MYLEARNINGAGENT_MODEL");

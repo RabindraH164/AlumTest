@@ -68,16 +68,31 @@ head SHA; queued/in-progress/failed states remain explicit.
 
 ## Native GitHub Copilot review
 
-Native Copilot PR review is requested through GitHub repository review
-configuration/rulesets, not by the SDK build workflow. Open a PR to obtain a
-native review when the account/repository is eligible. Enable review of new
+Native Copilot PR review can be requested by the automatic repository ruleset
+or the opt-in `native-copilot-review` job in `build.yml`. The job calls GitHub's
+native review API; it does not run our SDK reviewer or execute PR source.
+It requires `COPILOT_REVIEW_TOKEN` in repository Actions secrets from an approved
+account with repository access, applicable API permissions and native Copilot
+code-review entitlement. Do not paste tokens into chat or source.
+The job fails explicitly if the secret is missing or GitHub rejects eligibility.
+
+The initial request as RabindraH164 returned HTTP 422 `ACTOR_INELIGIBLE`.
+Automatic review rules were created successfully, but this does not prove a
+review ran. Resolve license/organization policy before expecting native review.
+
+```powershell
+dotnet run --project Code\MyLearningAgent -- pipeline review feature/build-review-agent 1 --approve-remote
+```
+
+A review request accepted by GitHub is still pending evidence: inspect the PR
+for a completed review tied to its current commit. Enable review of new
 pushes to avoid stale evidence. Settings and availability must be verified on
 GitHub; see [GitHub guidance](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review).
 
 The SDK `review` command and `code-review-agent` are our reviewers, not native
-GitHub Copilot PR review. An in-pipeline SDK reviewer is not enabled by default:
-it requires approved noninteractive AI authentication and a separate trust
-boundary. CI does not claim that native review ran.
+GitHub Copilot PR review. An in-pipeline SDK inference reviewer is not enabled.
+The explicit review dispatch skips the build job and only requests native review;
+ordinary PR/push/build dispatches do not receive the review token.
 
 ## Safety and architecture
 
