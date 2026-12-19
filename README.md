@@ -76,6 +76,20 @@ Dispatch requests an exact run ID from GitHub. If unavailable, the agent reports
 uncertainty and requires inspecting GitHub before retrying. Status verifies the
 head SHA; queued/in-progress/failed states remain explicit.
 
+## CodeQL security review
+
+`.github/workflows/codeql.yml` runs CodeQL separately from the build workflow
+on PRs, pushes to `main`, and manual dispatch. It analyzes C# with a Release
+build and JavaScript/TypeScript without a build, then uploads results to
+GitHub code scanning. View findings under **Security > Code scanning** and
+the PR's checks. CodeQL is static security analysis, not an AI reviewer;
+successful analysis does not prove that no vulnerabilities exist.
+
+The workflow requires GitHub code-scanning availability and uses Actions
+minutes. GitHub-hosted pull-request jobs run project build code, so review
+workflow changes and keep permissions minimal. CodeQL's pinned action revision
+should be kept current; verify updates before changing the pin.
+
 ## Native GitHub Copilot review
 
 Native Copilot PR review can be requested by the automatic repository ruleset
