@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       copilot_review_pr:
-        description: "Optional PR number: request native Copilot review instead of building"
+        description: "Optional PR override; otherwise review the open PR matching the built commit"
         required: false
         type: string
         default: ""
@@ -16,12 +16,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.copilot_review_pr || 'build' }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.event_name != 'workflow_dispatch' || inputs.copilot_review_pr == ''
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -39,6 +38,8 @@ jobs:
         run: dotnet build MyLearningAgent.slnx --configuration Release --no-restore
       - name: Run agent regression checks
         run: dotnet run --project Code\MyLearningAgent.Tests --configuration Release --no-build
+      - name: Test automatic review workflow logic
+        run: pwsh -NoProfile -File Code\MyLearningAgent.Tests\Workflow.Tests.ps1
       - name: Verify agent formatting
         shell: pwsh
         run: |
@@ -52,17 +53,73 @@ jobs:
           "Agent regression checks executed. TestProject is a browser library; browser runtime tests are not configured." >> $env:GITHUB_STEP_SUMMARY
 
   native-copilot-review:
-    if: github.event_name == 'workflow_dispatch' && inputs.copilot_review_pr != ''
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      - name: Resolve the open PR matching the built commit
+        id: resolve-pr
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: RabindraH164/AlumTest
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.copilot_review_pr }}
+        run: |
+          if ($env:EXPECTED_SHA -notmatch '^[a-fA-F0-9]{40}$') {
+            throw "Expected commit SHA is invalid."
+          }
+          $pullNumber = 0
+          if (-not [string]::IsNullOrWhiteSpace($env:PR_NUMBER)) {
+            if (-not [int]::TryParse($env:PR_NUMBER, [ref]$pullNumber) -or $pullNumber -le 0) {
+              throw "PR number must be a positive integer."
+            }
+            $json = gh api "repos/$env:GH_REPO/pulls/$pullNumber"
+            if ($LASTEXITCODE -ne 0) { throw "Unable to retrieve the selected PR." }
+            $pull = $json | ConvertFrom-Json
+            if ($pull.state -ne 'open' -or $pull.head.sha -ne $env:EXPECTED_SHA) {
+              throw "Selected PR is closed or its head SHA does not match the built revision."
+            }
+          } else {
+            $json = gh api "repos/$env:GH_REPO/commits/$env:EXPECTED_SHA/pulls?per_page=100"
+            if ($LASTEXITCODE -ne 0) { throw "Unable to discover a PR for the built revision." }
+            $pulls = @($json | ConvertFrom-Json)
+            $associationLimit = 100
+            if ($pulls.Count -ge $associationLimit) {
+              throw "PR association limit reached; select a PR explicitly."
+            }
+            $matchingPulls = @($pulls | Where-Object {
+              $_.state -eq 'open' -and $_.head.sha -eq $env:EXPECTED_SHA
+            })
+            if ($matchingPulls.Count -gt 1) {
+              throw "Multiple open PRs match the built revision; select a PR explicitly."
+            }
+            if ($matchingPulls.Count -eq 0) {
+              "Native PR review not applicable: no open PR has head $env:EXPECTED_SHA." >> $env:GITHUB_STEP_SUMMARY
+              "number=" >> $env:GITHUB_OUTPUT
+              return
+            }
+            $pullNumber = $matchingPulls[0].number
+            if ($pullNumber -isnot [long] -and $pullNumber -isnot [int]) {
+              throw "GitHub returned an invalid PR number."
+            }
+            if ($pullNumber -le 0 -or $pullNumber -gt [int]::MaxValue) {
+              throw "GitHub returned a PR number outside the supported range."
+            }
+          }
+          "number=$pullNumber" >> $env:GITHUB_OUTPUT
+          "Native review target: PR $pullNumber, head $env:EXPECTED_SHA." >> $env:GITHUB_STEP_SUMMARY
       - name: Request native Copilot review without executing PR code
+        id: request-review
+        if: steps.resolve-pr.outputs.number != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.COPILOT_REVIEW_TOKEN }}
           GH_REPO: RabindraH164/AlumTest
-          PR_NUMBER: ${{ inputs.copilot_review_pr }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.number }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
             throw "Configure COPILOT_REVIEW_TOKEN from an approved account eligible for native Copilot code review. GITHUB_TOKEN is not an inference entitlement."
@@ -71,6 +128,17 @@ jobs:
           if (-not [int]::TryParse($env:PR_NUMBER, [ref]$pullNumber) -or $pullNumber -le 0) {
             throw "PR number must be a positive integer."
           }
-          gh api --method POST "repos/$env:GH_REPO/pulls/$pullNumber/copilot-code-review" -H "X-GitHub-Api-Version: 2026-03-10"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "Native Copilot review requested for PR $pullNumber; this is not completed review evidence." >> $env:GITHUB_STEP_SUMMARY
+          $response = @(gh api --include --method POST "repos/$env:GH_REPO/pulls/$pullNumber/copilot-code-review" -H "X-GitHub-Api-Version: 2026-03-10")
+          $requestExitCode = $LASTEXITCODE
+          $text = $response -join "`n"
+          $status = [regex]::Match($text, '(?m)^HTTP/\S+\s+(\d{3})')
+          if (-not $status.Success) { throw "Native review API returned no HTTP status; inspect GitHub before retrying." }
+          $statusCode = [int]$status.Groups[1].Value
+          if ($statusCode -eq 409) {
+            "Native Copilot review is already pending for PR $pullNumber; no duplicate request was created." >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($statusCode -eq 201 -and $requestExitCode -eq 0) {
+            "Native Copilot review requested for PR $pullNumber; this is not completed review evidence." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            $reason = [regex]::Match($text, '"failure_reason"\s*:\s*"([A-Z_]+)"')
+            throw "Native Copilot review failed: HTTP $statusCode $($reason.Groups[1].Value). See the GitHub API error."
+          }

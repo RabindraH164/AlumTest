@@ -53,14 +53,25 @@ Destination: [RabindraH164/AlumTest](https://github.com/RabindraH164/AlumTest).
 `build.yml` runs on main pushes, PRs and explicit dispatch. It installs the
 pinned SDK, restores lock files, builds all projects, executes regression checks
 and checks formatting. No AI secrets are needed in build jobs.
+After a successful build, `native-copilot-review` automatically discovers the
+open PR whose head matches the built revision and requests native review.
+For PR events it uses the PR number and validates the current head SHA.
+If no open PR matches (for example, a main build after merging), it reports
+native PR review as not applicable. Ambiguous matches fail explicitly.
 The repository-local NuGet.Config uses only nuget.org, avoiding inherited
 machine-specific private feeds. Restore lock files are committed for CI.
+Until the implementation PR is merged, select `feature/build-review-agent`
+when running the workflow from GitHub. `main` still contains the original
+baseline workflow, not this automatic post-build review integration.
 
 ```powershell
 gh auth login --hostname github.com --git-protocol https --web
 dotnet run --project Code\MyLearningAgent -- pipeline run main --approve-remote
 dotnet run --project Code\MyLearningAgent -- pipeline status <run-id> <expected-sha>
 ```
+
+The build also executes `Code\MyLearningAgent.Tests\Workflow.Tests.ps1`,
+which runs the actual inline review scripts against mocked GitHub responses.
 
 Dispatch requests an exact run ID from GitHub. If unavailable, the agent reports
 uncertainty and requires inspecting GitHub before retrying. Status verifies the
@@ -69,12 +80,14 @@ head SHA; queued/in-progress/failed states remain explicit.
 ## Native GitHub Copilot review
 
 Native Copilot PR review can be requested by the automatic repository ruleset
-or the opt-in `native-copilot-review` job in `build.yml`. The job calls GitHub's
+or the automatic post-build `native-copilot-review` job in `build.yml`. The job calls GitHub's
 native review API; it does not run our SDK reviewer or execute PR source.
 It requires `COPILOT_REVIEW_TOKEN` in repository Actions secrets from an approved
 account with repository access, applicable API permissions and native Copilot
 code-review entitlement. Do not paste tokens into chat or source.
 The job fails explicitly if the secret is missing or GitHub rejects eligibility.
+It never falls back to a different account or treats missing review as success.
+An already-pending review (HTTP 409) is reported without creating a duplicate.
 
 The initial request as RabindraH164 returned HTTP 422 `ACTOR_INELIGIBLE`.
 Automatic review rules were created successfully, but this does not prove a
@@ -91,8 +104,13 @@ GitHub; see [GitHub guidance](https://docs.github.com/en/copilot/how-tos/copilot
 
 The SDK `review` command and `code-review-agent` are our reviewers, not native
 GitHub Copilot PR review. An in-pipeline SDK inference reviewer is not enabled.
-The explicit review dispatch skips the build job and only requests native review;
-ordinary PR/push/build dispatches do not receive the review token.
+Both `pipeline run` and `pipeline review` now build first and trigger native
+review afterwards. `pipeline review` only supplies an optional explicit PR
+override; the PR head must match the built revision. Build jobs never receive
+the review token. The review job does not check out or execute PR source.
+Fork PRs do not receive repository secrets, so an eligible credential cannot
+be assumed for those events. Only trusted collaborators should be allowed to
+modify workflows that use the protected review credential.
 
 ## Safety and architecture
 
