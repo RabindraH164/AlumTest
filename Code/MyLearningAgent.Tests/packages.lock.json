@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "Microsoft.Copilot.SDK": {
+        "type": "Transitive",
+        "resolved": "2.0.16",
+        "contentHash": "b18KBsW4WJ9lx3Bo21UCZQtAxpvyi7SAxXk/IXiMpQNTxSIbZNWxGQwsq83myFUh3EtW0gWtBNie0bmr2jS0WA==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "11.0.1"
+        }
+      },
+      "Microsoft.Extensions.AI.Abstractions": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "pG3n1nHRnVcYuMAiqhDPuKefXTtUGAhAtqhBUKpNsZXYef9Vm51iZhUAVfQ2EzYhechFaA5hCcgQgK18jTzuiw=="
+      },
+      "mylearningagent": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Copilot.SDK": "[2.0.16, )"
+        }
+      }
+    }
+  }
+}

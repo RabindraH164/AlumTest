@@ -27,11 +27,19 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore locked dependencies
-        run: dotnet restore Code\TestProject\TestProject.slnx --locked-mode
-      - name: Build existing browser library
-        run: dotnet build Code\TestProject\TestProject.slnx --configuration Release --no-restore
+        run: dotnet restore MyLearningAgent.slnx --locked-mode
+      - name: Build existing target and agent
+        run: dotnet build MyLearningAgent.slnx --configuration Release --no-restore
+      - name: Run agent regression checks
+        run: dotnet run --project Code\MyLearningAgent.Tests --configuration Release --no-build
+      - name: Verify agent formatting
+        shell: pwsh
+        run: |
+          dotnet format Code\MyLearningAgent\MyLearningAgent.csproj --verify-no-changes --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format Code\MyLearningAgent.Tests\MyLearningAgent.Tests.csproj --verify-no-changes --no-restore
       - name: Record scope
         shell: pwsh
         run: |
           "Commit: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
-          "TestProject is a browser library; browser runtime tests are not configured." >> $env:GITHUB_STEP_SUMMARY
+          "Agent regression checks executed. TestProject is a browser library; browser runtime tests are not configured." >> $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,94 @@
+# MyLearningAgent / AlumTest
+
+An independent C# build-planning and read-only review agent, using Copilot SDK
+2.0.16, with GitHub Actions for deterministic builds.
+The existing `Code\TestProject` .NET 11 Razor/browser worker library is preserved.
+
+## Start locally
+
+Install .NET SDK 11.0.100, Git and GitHub CLI. Run from this repository root:
+
+```powershell
+dotnet restore MyLearningAgent.slnx --locked-mode
+dotnet build MyLearningAgent.slnx --configuration Release --no-restore
+dotnet run --project Code\MyLearningAgent.Tests --configuration Release --no-build
+dotnet run --project Code\MyLearningAgent -- --help
+dotnet run --project Code\MyLearningAgent -- build --approve-execution
+```
+
+The regression project is a dependency-free executable with real assertions
+and a failing exit code. It is not a `dotnet test` project.
+TestProject has no automated browser/runtime tests or runnable host yet.
+
+## Agent use
+
+For interactive implementation in VS Code, open this repository and select
+`build-agent`. Select `code-review-agent` for a separate read/search-only review.
+The SDK CLI intentionally proposes changes rather than autonomously applying
+them: it cannot execute model-requested tools. Apply approved changes with the
+VS Code build agent, then use deterministic validation.
+
+AI commands require your approved Copilot authentication, entitlement and a
+model available to that account. `gh` write access does not imply AI access.
+SDK runtime authentication is separate from VS Code sign-in; authenticate with
+a compatible Copilot CLI/runtime or approved protected SDK environment.
+Never place tokens in the repository or command arguments.
+
+```powershell
+$env:MYLEARNINGAGENT_MODEL = "<available-model-id>"
+dotnet run --project Code\MyLearningAgent -- plan "Improve worker request lifecycle" --approve-ai
+git add Code
+dotnet run --project Code\MyLearningAgent -- review origin/main --approve-ai
+```
+
+Review uses bounded target source plus tracked changes against the selected
+base (including staged changes, not untracked files). Oversized input fails
+explicitly rather than silently omitting evidence. Source includes the fixed
+TestProject context; other changed files may need additional context supplied
+through the interactive reviewer. AI output is advisory, not a merge decision.
+
+## GitHub builds
+
+Destination: [RabindraH164/AlumTest](https://github.com/RabindraH164/AlumTest).
+`build.yml` runs on main pushes, PRs and explicit dispatch. It installs the
+pinned SDK, restores lock files, builds all projects, executes regression checks
+and checks formatting. No AI secrets are needed in build jobs.
+The repository-local NuGet.Config uses only nuget.org, avoiding inherited
+machine-specific private feeds. Restore lock files are committed for CI.
+
+```powershell
+gh auth login --hostname github.com --git-protocol https --web
+dotnet run --project Code\MyLearningAgent -- pipeline run main --approve-remote
+dotnet run --project Code\MyLearningAgent -- pipeline status <run-id> <expected-sha>
+```
+
+Dispatch requests an exact run ID from GitHub. If unavailable, the agent reports
+uncertainty and requires inspecting GitHub before retrying. Status verifies the
+head SHA; queued/in-progress/failed states remain explicit.
+
+## Native GitHub Copilot review
+
+Native Copilot PR review is requested through GitHub repository review
+configuration/rulesets, not by the SDK build workflow. Open a PR to obtain a
+native review when the account/repository is eligible. Enable review of new
+pushes to avoid stale evidence. Settings and availability must be verified on
+GitHub; see [GitHub guidance](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review).
+
+The SDK `review` command and `code-review-agent` are our reviewers, not native
+GitHub Copilot PR review. An in-pipeline SDK reviewer is not enabled by default:
+it requires approved noninteractive AI authentication and a separate trust
+boundary. CI does not claim that native review ran.
+
+## Safety and architecture
+
+- Explicit approval flags for code execution, AI transmission and remote builds.
+- No model tools; all SDK permission requests denied; fresh sessions per command.
+- The pinned SDK marks permission denial and extension opt-out experimental;
+  narrowly scoped, documented compiler suppressions preserve those safeguards.
+- No shell interpolation, automatic push/merge or unrestricted repair loops.
+- Process timeouts, cancellation, output bounds and source-context size limits.
+- No credentials in source. Build and review evidence are separate.
+- The local machine and SDK are not a sandbox; builds execute project code.
+
+See [contributor guidance](AGENTS.md) and the
+[architecture draft](ARCHITECTURE-DRAFT.md) for design and planned extensions.
