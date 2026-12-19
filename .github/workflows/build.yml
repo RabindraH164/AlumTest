@@ -38,6 +38,8 @@ jobs:
         run: dotnet build MyLearningAgent.slnx --configuration Release --no-restore
       - name: Run agent regression checks
         run: dotnet run --project Code\MyLearningAgent.Tests --configuration Release --no-build
+      - name: Test worker request handling
+        run: node --test Code\TestProject.Tests\worker-client.test.mjs
       - name: Test automatic review workflow logic
         run: pwsh -NoProfile -File Code\MyLearningAgent.Tests\Workflow.Tests.ps1
       - name: Verify agent formatting

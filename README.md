@@ -6,19 +6,21 @@ The existing `Code\TestProject` .NET 11 Razor/browser worker library is preserve
 
 ## Start locally
 
-Install .NET SDK 11.0.100, Git and GitHub CLI. Run from this repository root:
+Install .NET SDK 11.0.100, Node.js, Git and GitHub CLI. Run from this repository root:
 
 ```powershell
 dotnet restore MyLearningAgent.slnx --locked-mode
 dotnet build MyLearningAgent.slnx --configuration Release --no-restore
 dotnet run --project Code\MyLearningAgent.Tests --configuration Release --no-build
+node --test Code\TestProject.Tests\worker-client.test.mjs
 dotnet run --project Code\MyLearningAgent -- --help
 dotnet run --project Code\MyLearningAgent -- build --approve-execution
 ```
 
 The regression project is a dependency-free executable with real assertions
 and a failing exit code. It is not a `dotnet test` project.
-TestProject has no automated browser/runtime tests or runnable host yet.
+The Node.js worker-client test uses a mock worker; it is not a browser runtime
+test. TestProject has no automated browser/runtime tests or runnable host yet.
 
 ## Agent use
 
@@ -60,9 +62,6 @@ If no open PR matches (for example, a main build after merging), it reports
 native PR review as not applicable. Ambiguous matches fail explicitly.
 The repository-local NuGet.Config uses only nuget.org, avoiding inherited
 machine-specific private feeds. Restore lock files are committed for CI.
-Until the implementation PR is merged, select `feature/build-review-agent`
-when running the workflow from GitHub. `main` still contains the original
-baseline workflow, not this automatic post-build review integration.
 
 ```powershell
 gh auth login --hostname github.com --git-protocol https --web
@@ -94,7 +93,7 @@ Automatic review rules were created successfully, but this does not prove a
 review ran. Resolve license/organization policy before expecting native review.
 
 ```powershell
-dotnet run --project Code\MyLearningAgent -- pipeline review feature/build-review-agent 1 --approve-remote
+dotnet run --project Code\MyLearningAgent -- pipeline review <branch> <pr-number> --approve-remote
 ```
 
 A review request accepted by GitHub is still pending evidence: inspect the PR
